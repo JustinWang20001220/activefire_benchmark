@@ -171,3 +171,7 @@ dataset/groundtruth/masks/*.tif
 weights/*.zip
 dataset/compressed/*
 dataset/**/*.tif
+
+# Benchmark Related Folder
+logs/
+dataset/
