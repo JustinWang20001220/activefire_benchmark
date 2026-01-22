@@ -175,3 +175,7 @@ dataset/**/*.tif
 # Benchmark Related Folder
 logs/
 dataset/
+
+# exclude folder with trained weights
+src/train/**/train_output/
+src/manual_annotations/**/weights/
