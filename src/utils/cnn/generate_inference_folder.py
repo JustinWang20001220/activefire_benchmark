@@ -5,16 +5,19 @@ from generator import *
 import cv2
 import argparse
 import time
+import json
 
 # Parse command-line arguments
 parser = argparse.ArgumentParser(description='Generate fire detection inference on images')
 parser.add_argument('-i', '--input', required=True, help='Input directory containing images')
 parser.add_argument('-o', '--output', required=True, help='Output directory for predictions')
+parser.add_argument('--metrics-output', default=None, help='Output JSON file for metrics (optional)')
 
 args = parser.parse_args()
 
 IMAGE_PATH = args.input
 OUTPUT_PATH = args.output
+METRICS_OUTPUT = args.metrics_output
 
 # Use the MIG device from the environment, or default to GPU 0
 CUDA_DEVICE = os.environ.get('CUDA_VISIBLE_DEVICES', '0')
@@ -107,7 +110,32 @@ for fname in image_files:
 inference_end = time.time()
 total_inference_time = inference_end - inference_start
 
+# Count output files and calculate size
+output_files = [f for f in os.listdir(OUTPUT_PATH) if os.path.isfile(os.path.join(OUTPUT_PATH, f))]
+infer_output_count = len(output_files)
+infer_output_size_mb = sum(
+    os.path.getsize(os.path.join(OUTPUT_PATH, f)) / (1024**2)
+    for f in output_files
+)
+weights_size_mb = os.path.getsize(WEIGHTS_FILE) / (1024**2) if os.path.exists(WEIGHTS_FILE) else 0.0
+per_patch_infer = total_inference_time / len(image_files) if image_files else 0.0
+
 print(f'\n========== Overall Summary ==========')
 print(f'Model loading time: {model_time:.2f} seconds')
 print(f'Total inference time: {total_inference_time:.2f} seconds')
+print(f'Per-patch inference time: {per_patch_infer:.4f} seconds')
 print(f'Grand total: {model_time + total_inference_time:.2f} seconds')
+
+# Write metrics to JSON if requested
+if METRICS_OUTPUT:
+    metrics = {
+        "model_weight_load_time_sec": model_time,
+        "model_weight_size_mb": weights_size_mb,
+        "inferencing_time_sec": total_inference_time,
+        "inferencing_time_per_patch_sec": per_patch_infer,
+        "infer_output_count": infer_output_count,
+        "infer_output_size_mb": infer_output_size_mb,
+    }
+    with open(METRICS_OUTPUT, 'w') as f:
+        json.dump(metrics, f)
+    print(f'Metrics written to: {METRICS_OUTPUT}')
