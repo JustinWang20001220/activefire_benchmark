@@ -2,7 +2,7 @@
 """
 Multi-run CV pipeline benchmarking script.
 Executes the pipeline multiple times, collects performance metrics, and stores them in CSV.
-Cleans up intermediate files after each run.
+Optionally cleans up intermediate files after each run.
 
 CSV schema (one row per run):
 Image Preprocessing (patch creation)
@@ -39,11 +39,13 @@ import re
 class CVPipelineBenchmark:
     """Orchestrates multi-run pipeline execution and metrics collection."""
     
-    def __init__(self, base_dir, num_runs, job_id, node_name, process_root=None):
+    def __init__(self, base_dir, num_runs, job_id, node_name, process_root=None, batch_size=1, cleanup=True):
         self.base_dir = Path(base_dir)
         self.num_runs = num_runs
         self.job_id = job_id
         self.node_name = node_name
+        self.batch_size = batch_size
+        self.cleanup = cleanup
         # Allow placing intermediate outputs elsewhere (e.g., /tmp for easy cleanup).
         self.process_root = Path(process_root) if process_root else self.base_dir
         
@@ -157,7 +159,8 @@ class CVPipelineBenchmark:
                 ["python", "generate_inference_folder.py",
                  "-i", str(patch_dir),
                  "-o", str(infer_out_dir),
-                 "--metrics-output", str(metrics_file)],
+                 "--metrics-output", str(metrics_file),
+                 "--batch-size", str(self.batch_size)],
                 capture_output=True,
                 text=True,
                 check=True,
@@ -234,7 +237,7 @@ class CVPipelineBenchmark:
         2. Splits scene into patches and measures time
         3. Runs inference on patches and extracts model metrics
         4. Stitches results back together
-        5. Cleans up all intermediate files
+        5. Optionally cleans up all intermediate files
         Returns dict with all collected metrics for this run.
         """
         print(f"\n{'='*60}")
@@ -281,7 +284,10 @@ class CVPipelineBenchmark:
         infer_result = self.run_inference(split_result["patch_dir"], infer_out_dir, split_result["patch_count"])
         if not infer_result["success"]:
             print(f"ERROR in inference: {infer_result.get('error')}")
-            self.cleanup_intermediate_files(process_dir)
+            if self.cleanup:
+                self.cleanup_intermediate_files(process_dir)
+            else:
+                print("  Cleanup disabled; preserving process directory for debugging.")
             return metrics
         
         metrics.update({
@@ -297,7 +303,10 @@ class CVPipelineBenchmark:
         if not stitch_result["success"]:
             print(f"ERROR in stitch: {stitch_result.get('error')}")
             metrics["stitch_success"] = False
-            self.cleanup_intermediate_files(process_dir)
+            if self.cleanup:
+                self.cleanup_intermediate_files(process_dir)
+            else:
+                print("  Cleanup disabled; preserving process directory for debugging.")
             return metrics
         
         metrics.update({
@@ -313,9 +322,13 @@ class CVPipelineBenchmark:
             metrics["stitch_time_sec"]
         )
         
-        # Cleanup intermediate files
-        print("\nCleaning up all files...")
-        self.cleanup_intermediate_files(process_dir)
+        # Cleanup intermediate files (optional)
+        if self.cleanup:
+            print("\nCleaning up all files...")
+            self.cleanup_intermediate_files(process_dir)
+        else:
+            print("\nCleanup disabled; retaining process directory:")
+            print(f"  {process_dir}")
         
         return metrics
     
@@ -447,11 +460,26 @@ def main():
     parser.add_argument("--num-runs", type=int, default=3, help="Number of pipeline runs (default: 3)")
     parser.add_argument("--job-id", default="local", help="SLURM job ID or custom identifier")
     parser.add_argument("--node-name", default="unknown", help="Node name")
+    parser.add_argument("--batch-size", type=int, default=1, help="Batch size for inference (default: 1)")
     parser.add_argument(
         "--process-root",
         default=None,
         help="Root directory for per-run process folders (e.g., /tmp/activefire). Defaults to base-dir if not set.",
     )
+    cleanup_group = parser.add_mutually_exclusive_group()
+    cleanup_group.add_argument(
+        "--cleanup",
+        dest="cleanup",
+        action="store_true",
+        help="Delete per-run process directories after each run (default).",
+    )
+    cleanup_group.add_argument(
+        "--no-cleanup",
+        dest="cleanup",
+        action="store_false",
+        help="Keep per-run process directories for inspection/debugging.",
+    )
+    parser.set_defaults(cleanup=True)
     
     args = parser.parse_args()
     
@@ -461,6 +489,8 @@ def main():
         job_id=args.job_id,
         node_name=args.node_name,
         process_root=args.process_root or args.base_dir,
+        batch_size=args.batch_size,
+        cleanup=args.cleanup,
     )
     
     benchmark.run_benchmark()
