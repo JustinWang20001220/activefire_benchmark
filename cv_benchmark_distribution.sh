@@ -6,7 +6,7 @@
 #SBATCH --gpus=nvidia_h100_80gb_hbm3_3g.40gb:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32000M
-#SBATCH --time=00:10:00
+#SBATCH --time=08:00:00
 #SBATCH --output=logs/%x-%j.out
 #SBATCH --error=logs/%x-%j.err
 #SBATCH --mail-user=zian.wang@uwaterloo.ca
@@ -26,13 +26,13 @@ BASE_DIR="/home/z2578wan/projects/def-penghu-ab/z2578wan/activefire"
 
 # Toggle where intermediates are stored
 # Set CV_RESULT=true to keep processed results under BASE_DIR
-# Set CV_RESULT=false to use temporary storage under /tmp
+# Set CV_RESULT=false to use temporary storage under /scratch
 CV_RESULT=false
 
 if [ "$CV_RESULT" = "true" ]; then
   PROCESS_ROOT="${BASE_DIR}"
 else
-  PROCESS_ROOT="/tmp/${USER}/activefire_benchmark"
+  PROCESS_ROOT="/scratch/${USER}/activefire_benchmark"
 fi
 
 LOG_DIR="${BASE_DIR}/logs"
@@ -59,7 +59,7 @@ echo ""
 # Run the Python benchmarking script
 python "${BASE_DIR}/src/utils/cv_benchmark_distribution.py" \
   --base-dir "${BASE_DIR}" \
-  --num-runs 2 \
+  --num-runs 100 \
   --job-id "${SLURM_JOB_ID}" \
   --node-name "${SLURMD_NODENAME}" \
   --process-root "${PROCESS_ROOT}"
